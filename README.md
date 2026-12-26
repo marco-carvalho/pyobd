@@ -30,8 +30,8 @@ You need an ELM327 adapter, a laptop(or a PC if your car is near), and a car tha
 **All ELM327 adapters should work, but branded ones are usually better.**<br/>
 This is the list of the ones are known to work:<br/>
 * VGate Vlinker FS USB (This is the one I am using and it is fast and never loses connection)
-* [OBDPro USB Scantool]<br/>
-* [OBDLink SX USB]<br/>
+* OBDPro USB Scantool<br/>
+* OBDLink SX USB<br/>
 * Chinese OBD2 1.5 USB<br/>
 * VGate iCar Pro BLE (Bluetooth 4.0). 
 * Konnwei KW903
