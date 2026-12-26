@@ -52,6 +52,7 @@ import wx
 #import pdb
 import obd_io  # OBD2 funcs
 import obd_record  # sensor recording and replay
+import obd_vin  # VIN for cars without the standard VIN command
 import os  # os.environ
 #import decimal
 #import glob
@@ -525,10 +526,15 @@ class MyApp(wx.App):
                 wx.PostEvent(self._notify_window, StatusEvent([2, 1, str(self.ELMver)]))
                 wx.PostEvent(self._notify_window, StatusEvent([1, 1, str(self.protocol)]))
                 wx.PostEvent(self._notify_window, StatusEvent([3, 1, str(self.connection.connection.port_name())]))
+                self.VIN = None
                 try:
                     r = self.connection.connection.query(obd.commands.VIN)
                     if r.value != None:
                         self.VIN = r.value.decode()
+                    elif self.mode != "replay":
+                        # not reported the standard way: ask the engine ECU directly
+                        self.VIN = obd_vin.read_vin(self.connection.connection)
+                    if self.VIN:
                         wx.PostEvent(self._notify_window, StatusEvent([4, 1, str(self.VIN)]))
                 except:
                     pass
