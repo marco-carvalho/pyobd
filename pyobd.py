@@ -486,10 +486,11 @@ class MyApp(wx.App):
             self.stats.add(command, r.value)
             return r
 
-        def show_stats(self, row, command):
-            """ fill the Min, Max and Avg columns of one row in the Sensors tab """
+        def show_stats(self, row, command, event=ResultEvent):
+            """ fill the Min, Max and Avg columns of one row in the Sensors tab,
+                or in a graph tab when given its value event """
             for col, text in enumerate(self.stats.texts(command), 3):
-                wx.PostEvent(self._notify_window, ResultEvent([row, col, text]))
+                wx.PostEvent(self._notify_window, event([row, col, text]))
 
         def initCommunication(self):
             try:
@@ -1254,6 +1255,9 @@ class MyApp(wx.App):
                             self.graph_counter = 0
 
 
+                        if self.current_command != None:
+                            self.show_stats(0, self.current_command, GraphValueEvent)
+
                         if self.first_time_graph_plot:
                             self.unit = 'unit'
 
@@ -1552,6 +1556,11 @@ class MyApp(wx.App):
                             self.graph_x_vals4 = np.array([])
                             self.graph_y_vals4 = np.array([])
                             self.graph_counter4 = 0
+
+                        commands = (self.current_command1, self.current_command2, self.current_command3, self.current_command4)
+                        for i, command in enumerate(commands):
+                            if command != None:
+                                self.show_stats(i, command, GraphsValueEvent)
 
                         if self.first_time_graphs_plot:
                             self.unit1 = 'unit'
@@ -2138,6 +2147,12 @@ class MyApp(wx.App):
 
 
 
+                        commands = (self.current_command8_1, self.current_command8_2, self.current_command8_3, self.current_command8_4,
+                                    self.current_command8_5, self.current_command8_6, self.current_command8_7, self.current_command8_8)
+                        for i, command in enumerate(commands):
+                            if command != None:
+                                self.show_stats(i, command, Graphs8ValueEvent)
+
                         if self.first_time_8graphs_plot:
                             self.unit8_1 = 'unit'
                             self.unit8_2 = 'unit'
@@ -2356,6 +2371,8 @@ class MyApp(wx.App):
         self.settingmenu.Enable(ID_DISCONNECT, True)
         self.dtcmenu.Enable(ID_GETC, True)
         self.dtcmenu.Enable(ID_CLEAR, True)
+        for button in self.GraphResetStatsButtons:
+            button.Enable(True)
         self.GetDTCButton.Enable(True)
         self.ClearDTCButton.Enable(True)
         self.ResetStatsButton.Enable(True)
@@ -2369,6 +2386,8 @@ class MyApp(wx.App):
         self.settingmenu.Enable(ID_RESET, True)
         self.settingmenu.Enable(ID_RECORD, True)
         self.settingmenu.Enable(ID_REPLAY, True)
+        for button in self.GraphResetStatsButtons:
+            button.Enable(False)
         self.GetDTCButton.Enable(False)
         self.ClearDTCButton.Enable(False)
         self.ResetStatsButton.Enable(False)
@@ -2454,6 +2473,16 @@ class MyApp(wx.App):
 
         self.nb.AddPage(self.sensors_panel, "Sensors")
         """
+    def add_graph_stats(self, panel, list_ctrl):
+        """ Min, Max and Avg columns and the reset button of a graph tab """
+        list_ctrl.InsertColumn(3, "Min", width=80)
+        list_ctrl.InsertColumn(4, "Max", width=80)
+        list_ctrl.InsertColumn(5, "Avg", width=80)
+        list_ctrl.setResizeColumn(3)  # the third column, Value, takes the free space
+        button = wx.Button(panel, -1, "Reset statistics", wx.Point(880, 0))
+        panel.Bind(wx.EVT_BUTTON, self.OnResetStats, button)
+        self.GraphResetStatsButtons.append(button)
+
     def build_graph_page(self):
         HOFFSET_LIST = 0
         # tID = wx.NewId()
@@ -2470,10 +2499,11 @@ class MyApp(wx.App):
         self.graph_list_ctrl.InsertColumn(0, "PID", width=70)
         self.graph_list_ctrl.InsertColumn(1, "Sensor", format=wx.LIST_FORMAT_LEFT, width=320)
         self.graph_list_ctrl.InsertColumn(2, "Value")
+        self.add_graph_stats(self.graph_panel, self.graph_list_ctrl)
 
         self.graph_list_ctrl.InsertItem(0, "")
         self.nb.AddPage(self.graph_panel, "Graph")
-        self.graph_list_ctrl.SetSize(0, 0, 800, 48)
+        self.graph_list_ctrl.SetSize(0, 0, 870, 48)
         """
         ####################################################################
         # This little bit of magic keeps the list the same size as the frame
@@ -2504,13 +2534,14 @@ class MyApp(wx.App):
         self.graphs_list_ctrl.InsertColumn(0, "PID", width=70)
         self.graphs_list_ctrl.InsertColumn(1, "Sensor", format=wx.LIST_FORMAT_LEFT, width=320)
         self.graphs_list_ctrl.InsertColumn(2, "Value")
+        self.add_graph_stats(self.graphs_panel, self.graphs_list_ctrl)
 
         self.graphs_list_ctrl.InsertItem(0, "")
         self.graphs_list_ctrl.InsertItem(1, "")
         self.graphs_list_ctrl.InsertItem(2, "")
         self.graphs_list_ctrl.InsertItem(3, "")
         self.nb.AddPage(self.graphs_panel, "4-Graphs")
-        self.graphs_list_ctrl.SetSize(0, 0, 800, 126)
+        self.graphs_list_ctrl.SetSize(0, 0, 870, 126)
         """
         ####################################################################
         # This little bit of magic keeps the list the same size as the frame
@@ -2542,6 +2573,7 @@ class MyApp(wx.App):
         self.graphs8_list_ctrl.InsertColumn(0, "PID", width=70)
         self.graphs8_list_ctrl.InsertColumn(1, "Sensor", format=wx.LIST_FORMAT_LEFT, width=320)
         self.graphs8_list_ctrl.InsertColumn(2, "Value")
+        self.add_graph_stats(self.graphs8_panel, self.graphs8_list_ctrl)
 
         self.graphs8_list_ctrl.InsertItem(0, "")
         self.graphs8_list_ctrl.InsertItem(1, "")
@@ -2553,7 +2585,7 @@ class MyApp(wx.App):
         self.graphs8_list_ctrl.InsertItem(7, "")
         self.nb.AddPage(self.graphs8_panel, "8-Graphs")
         #self.graphs8_list_ctrl.SetSize(0, 0, 800, 126)
-        self.graphs8_list_ctrl.SetSize(0, 0, 800, 226)
+        self.graphs8_list_ctrl.SetSize(0, 0, 870, 226)
 
     def build_freezeframe_page(self):
         tID = wx.NewIdRef(count=1)
@@ -2877,6 +2909,7 @@ class MyApp(wx.App):
         #self.trace.Destroy()
 
 
+        self.GraphResetStatsButtons = []
         self.build_graph_page()
         self.build_graphs_page()
         self.build_graphs8_page()
@@ -2994,9 +3027,10 @@ the Free Software Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  0211
     def OnResetStats(self, event):
         if self.senprod:
             self.senprod.stats.reset()
-        for row in range(self.sensors.GetItemCount()):
-            for col in (3, 4, 5):
-                self.sensors.SetItem(row, col, "")
+        for list_ctrl in (self.sensors, self.graph_list_ctrl, self.graphs_list_ctrl, self.graphs8_list_ctrl):
+            for row in range(list_ctrl.GetItemCount()):
+                for col in (3, 4, 5):
+                    list_ctrl.SetItem(row, col, "")
 
     def OnFreezeframeResult(self, event):
         self.freezeframe.SetItem(event.data[0], event.data[1], event.data[2])
