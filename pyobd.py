@@ -464,6 +464,7 @@ class MyApp(wx.App):
             self.mode = mode  # "connect", "record" or "replay"
             self.datafile = datafile  # JSON file written by record / read by replay
             self.units = units  # "METRIC" or "IMPERIAL"
+            self.connected = False  # True while the car (or the recording) answers
             self.recorded_at = None  # replay: when the frame being shown was recorded
             self.portName = portName
             self.RECONNATTEMPTS = RECONNATTEMPTS
@@ -495,6 +496,7 @@ class MyApp(wx.App):
                 self.connection.close()
             except:
                 pass
+            self.connected = False
             wx.PostEvent(self._notify_window, StatusEvent([0, 1, "Connecting...."]))
             if self.mode == "replay":
                 self.connection = obd_record.ReplayConnection(self.datafile)
@@ -508,6 +510,7 @@ class MyApp(wx.App):
                 self.stop()
                 return None
             elif self.connection.connection.status() == 'Car Connected':
+                self.connected = True
                 wx.PostEvent(self._notify_window, DebugEvent([1, "Communication initialized..."]))
                 wx.PostEvent(self._notify_window, StatusEvent([0, 1, "Car connected!"]))
 
@@ -2325,6 +2328,7 @@ class MyApp(wx.App):
 
         def stop(self):
             #self._notify_window.ThreadControl = 666
+            self.connected = False
 
             try: # if stop is called before any connection port is not defined (and not connected )
                 self.connection.connection.close()
@@ -2660,7 +2664,7 @@ class MyApp(wx.App):
         self.nb.AddPage(self.DTCpanel, "DTC")
 
     def build_clock(self):
-        """ the time at the right end of the tab row """
+        """ the mode and the time at the right end of the tab row """
         self.clock = wx.StaticText(self.main_panel, -1, "")
         self.main_panel.Bind(wx.EVT_SIZE, self.OnMainPanelSize)
         self.clock_timer = wx.Timer(self)
@@ -2671,14 +2675,19 @@ class MyApp(wx.App):
     def OnClockTimer(self, event=None):
         if not self.clock:  # the window is closing
             return
-        if self.senprod and self.senprod.mode == "replay" and self.senprod.is_alive():
+        if self.senprod and self.senprod.is_alive() and self.senprod.connected:
+            mode = {"record": "Recording", "replay": "Replay"}.get(self.senprod.mode, "Live")
+        else:
+            mode = "Not Connected"
+        if mode == "Replay":  # when the data was recorded
             recorded_at = self.senprod.recorded_at
             if recorded_at is None:  # still starting, or the file has no usable date
-                text = "Recorded --:--:--"
+                clock = "--:--:--"
             else:
-                text = recorded_at.strftime("Recorded %Y-%m-%d %H:%M:%S")
-        else:  # connected, recording or idle: the current time
-            text = datetime.datetime.now().strftime("%H:%M:%S")
+                clock = recorded_at.strftime("%Y-%m-%d %H:%M:%S")
+        else:  # the current time
+            clock = datetime.datetime.now().strftime("%H:%M:%S")
+        text = mode + "  " + clock
         if text != self.clock.GetLabel():
             self.clock.SetLabel(text)
             self.LayoutClock()
