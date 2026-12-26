@@ -18,6 +18,7 @@
 # {
 #   "format": "pyobd-recording", "version": 1,
 #   "created": "...", "protocol": "...", "port": "...", "elm_version": "...",
+#   "started": "...",   # clock time of the first frame (t = 0); missing in older files
 #   "static": { "<COMMAND NAME>": [message, ...], ... },   # read once at start
 #   "frames": [ {"t": 0.0, "data": {"<COMMAND NAME>": [message, ...], ...}}, ...]
 # }
@@ -100,7 +101,10 @@ class SensorRecorder:
         if response is not None and response.messages:
             self._static[command.name] = encode_messages(response.messages)
 
-    def _open_frames(self):
+    def _open_frames(self, started=None):
+        if started is not None:
+            started = datetime.datetime.fromtimestamp(started).isoformat(timespec="milliseconds")
+            self._fh.write(', "started": ' + json.dumps(started))
         self._fh.write(', "static": ' + json.dumps(self._static) + ', "frames": [\n')
         self._fh.flush()
         self._header_open = False
@@ -108,9 +112,9 @@ class SensorRecorder:
 
     def add_frame(self, responses, t=None):
         """ responses: dict {OBDCommand: OBDResponse} read in one pass """
-        if self._header_open:
-            self._open_frames()
         now = time.time() if t is None else t
+        if self._header_open:
+            self._open_frames(now)
         if self.start is None:
             self.start = now
         data = {}
@@ -195,6 +199,12 @@ class ReplayOBD:
         self._due = None
         self._lock = threading.Lock()
         self._closed = False
+        # files without "started" only know when recording began, which is a few
+        # seconds before the first frame (DTCs etc. are read in between)
+        try:
+            self._started = datetime.datetime.fromisoformat(self.rec.get("started") or self.rec.get("created"))
+        except (TypeError, ValueError):
+            self._started = None
         self.interface = _ReplayInterface(self.rec)
 
         names = set(self.static)
@@ -234,6 +244,12 @@ class ReplayOBD:
 
     def position(self):
         return self.index + 1, len(self.frames), self.frames[self.index]["t"]
+
+    def recorded_at(self):
+        """ date and time at which the current frame was recorded, None if the file doesn't say """
+        if self._started is None:
+            return None
+        return self._started + datetime.timedelta(seconds=self.frames[self.index]["t"])
 
     # --- obd.OBD API used by pyobd.py ----------------------------------------
     def query(self, cmd, force=False):

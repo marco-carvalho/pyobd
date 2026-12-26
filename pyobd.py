@@ -156,6 +156,41 @@ TESTS = ["MISFIRE_MONITORING",
     "EXHAUST_GAS_SENSOR_MONITORING",
     "PM_FILTER_MONITORING"]
 
+class SensorStats:
+    """ Min, max and average of every numeric sensor since connecting.
+        Only a running count and sum are kept, so memory use doesn't grow. """
+
+    def __init__(self):
+        self.lock = threading.Lock()  # filled by the sensor thread, reset by the GUI
+        self.data = {}  # command -> [count, sum, min, max]
+
+    def add(self, command, value):
+        if not isinstance(value, obd.Unit.Quantity):  # text, status bits...
+            return
+        v = value.magnitude
+        with self.lock:
+            stat = self.data.get(command)
+            if stat is None:
+                self.data[command] = [1, v, v, v]
+            else:
+                stat[0] += 1
+                stat[1] += v
+                stat[2] = min(stat[2], v)
+                stat[3] = max(stat[3], v)
+
+    def texts(self, command):
+        """ (min, max, avg) as shown in the Sensors tab; empty if there is nothing to show """
+        with self.lock:
+            stat = self.data.get(command)
+            if stat is None:
+                return ("", "", "")
+            count, total, low, high = stat
+        return tuple(str(round(v, 3)) for v in (low, high, total / count))
+
+    def reset(self):
+        with self.lock:
+            self.data.clear()
+
 def EVT_RESULT(win, func, id):
     """Define Result Event."""
     win.Connect(-1, -1, id, func)
@@ -429,6 +464,7 @@ class MyApp(wx.App):
             self.mode = mode  # "connect", "record" or "replay"
             self.datafile = datafile  # JSON file written by record / read by replay
             self.units = units  # "METRIC" or "IMPERIAL"
+            self.recorded_at = None  # replay: when the frame being shown was recorded
             self.portName = portName
             self.RECONNATTEMPTS = RECONNATTEMPTS
             self.SERTIMEOUT = SERTIMEOUT
@@ -439,13 +475,20 @@ class MyApp(wx.App):
             self._nb = _nb
             threading.Thread.__init__(self)
             self.state = "started"
+            self.stats = SensorStats()
 
         def query(self, command):
             """ query the car; the value comes back in the units chosen in Configure """
             r = self.connection.connection.query(command)
             if self.units == "IMPERIAL":
                 r.value = to_imperial(r.value)
+            self.stats.add(command, r.value)
             return r
+
+        def show_stats(self, row, command):
+            """ fill the Min, Max and Avg columns of one row in the Sensors tab """
+            for col, text in enumerate(self.stats.texts(command), 3):
+                wx.PostEvent(self._notify_window, ResultEvent([row, col, text]))
 
         def initCommunication(self):
             try:
@@ -619,6 +662,7 @@ class MyApp(wx.App):
                         print("Replay finished.")
                         wx.PostEvent(self._notify_window, DebugEvent([1, "Replay finished: " + str(self.datafile)]))
                         break  # end of recording: stop and disconnect
+                    self.recorded_at = self.connection.connection.recorded_at()
                     frame_no, frame_total, frame_t = self.connection.connection.position()
                     wx.PostEvent(self._notify_window, StatusEvent([0, 1, "Replaying frame %d/%d (%.1f s)" % (frame_no, frame_total, frame_t)]))
                 if self.connection.connection.status() != OBDStatus.CAR_CONNECTED:
@@ -978,6 +1022,7 @@ class MyApp(wx.App):
                                             wx.PostEvent(self._notify_window, ResultEvent([counter, 2, str(r.value[0])]))
                                         else:
                                             wx.PostEvent(self._notify_window, ResultEvent([counter, 2, str(r.value)]))
+                                        self.show_stats(counter, command)
                                         counter = counter + 1
                         #r = self.query(obd.commands.ELM_VOLTAGE)
                         #sensor_list.append([obd.commands.ELM_VOLTAGE, obd.commands.ELM_VOLTAGE.desc, str(r.value)])
@@ -991,6 +1036,7 @@ class MyApp(wx.App):
                         #    app.sensors.DeleteItem(0)
                         for counter, sens in enumerate(sensor_list):
                             r = self.query(sens[0])
+                            self.show_stats(counter, sens[0])
                             if r.value == None and sens[0].command != b"0103":
                                 #reconnect()
                                 continue
@@ -2257,6 +2303,7 @@ class MyApp(wx.App):
                             break
                         r = self.query(command)
                         responses[command] = r
+                        self.show_stats(counter, command)
                         try:
                             wx.PostEvent(self._notify_window, ResultEvent([counter, 2, self.format_sensor_value(command, r)]))
                         except Exception:
@@ -2292,8 +2339,6 @@ class MyApp(wx.App):
             wx.PostEvent(self._notify_window, StatusEvent([3, 1, "----"]))
             wx.PostEvent(self._notify_window, StatusEvent([4, 1, "----"]))
             wx.PostEvent(self._notify_window, StatusEvent([5, 1, "----"]))
-            wx.PostEvent(self._notify_window, StatusEvent([6, 1, "----"]))
-            wx.PostEvent(self._notify_window, StatusEvent([7, 1, "----"]))
             wx.PostEvent(self._notify_window, CloseEvent([]))
             print("Sensor producer has stopped.")
 
@@ -2309,6 +2354,7 @@ class MyApp(wx.App):
         self.dtcmenu.Enable(ID_CLEAR, True)
         self.GetDTCButton.Enable(True)
         self.ClearDTCButton.Enable(True)
+        self.ResetStatsButton.Enable(True)
 
 
     def sensor_control_off(self):  # after disconnect disable few buttons
@@ -2321,6 +2367,7 @@ class MyApp(wx.App):
         self.settingmenu.Enable(ID_REPLAY, True)
         self.GetDTCButton.Enable(False)
         self.ClearDTCButton.Enable(False)
+        self.ResetStatsButton.Enable(False)
         # http://pyserial.sourceforge.net/                                                    empty function
         # EVT_LIST_ITEM_ACTIVATED(self.sensors,self.sensor_id, lambda : None)
 
@@ -2331,7 +2378,10 @@ class MyApp(wx.App):
         HOFFSET_LIST = 0
         tID = wx.NewIdRef(count=1)
         self.sensor_id = tID
-        self.sensors = self.MyListCtrl(self.nb, tID, pos=wx.Point(0, HOFFSET_LIST), style=
+        self.sensors_panel = wx.Panel(self.nb, -1)
+        self.ResetStatsButton = wx.Button(self.sensors_panel, -1, "Reset statistics")
+        self.sensors_panel.Bind(wx.EVT_BUTTON, self.OnResetStats, self.ResetStatsButton)
+        self.sensors = self.MyListCtrl(self.sensors_panel, tID, pos=wx.Point(0, HOFFSET_LIST), style=
                         wx.LC_REPORT |
                         wx.SUNKEN_BORDER |
                         wx.LC_HRULES |
@@ -2339,7 +2389,15 @@ class MyApp(wx.App):
         self.sensors.InsertColumn(0, "PID", width=70)
         self.sensors.InsertColumn(1, "Sensor", format=wx.LIST_FORMAT_LEFT, width=320)
         self.sensors.InsertColumn(2, "Value", width=60)
-        self.nb.AddPage(self.sensors, "Sensors")
+        self.sensors.InsertColumn(3, "Min", width=80)
+        self.sensors.InsertColumn(4, "Max", width=80)
+        self.sensors.InsertColumn(5, "Avg", width=80)
+        self.sensors.setResizeColumn(3)  # the third column, Value, takes the free space
+        sizer = wx.BoxSizer(wx.VERTICAL)
+        sizer.Add(self.ResetStatsButton, 0, wx.LEFT, 15)
+        sizer.Add(self.sensors, 1, wx.EXPAND)
+        self.sensors_panel.SetSizer(sizer)
+        self.nb.AddPage(self.sensors_panel, "Sensors")
 
         """
         HOFFSET_LIST = 0
@@ -2601,6 +2659,66 @@ class MyApp(wx.App):
 
         self.nb.AddPage(self.DTCpanel, "DTC")
 
+    def build_clock(self):
+        """ the time at the right end of the tab row """
+        self.clock = wx.StaticText(self.main_panel, -1, "")
+        self.main_panel.Bind(wx.EVT_SIZE, self.OnMainPanelSize)
+        self.clock_timer = wx.Timer(self)
+        self.Bind(wx.EVT_TIMER, self.OnClockTimer, self.clock_timer)
+        self.clock_timer.Start(200)
+        self.OnClockTimer()
+
+    def OnClockTimer(self, event=None):
+        if not self.clock:  # the window is closing
+            return
+        if self.senprod and self.senprod.mode == "replay" and self.senprod.is_alive():
+            recorded_at = self.senprod.recorded_at
+            if recorded_at is None:  # still starting, or the file has no usable date
+                text = "Recorded --:--:--"
+            else:
+                text = recorded_at.strftime("Recorded %Y-%m-%d %H:%M:%S")
+        else:  # connected, recording or idle: the current time
+            text = datetime.datetime.now().strftime("%H:%M:%S")
+        if text != self.clock.GetLabel():
+            self.clock.SetLabel(text)
+            self.LayoutClock()
+
+    def OnMainPanelSize(self, event):
+        self.LayoutClock()
+        wx.CallAfter(self.LayoutClock)  # again once the tabs have their new positions
+
+    def LayoutClock(self):
+        """ clock at the end of the tab row, or in a row of its own when the tabs need the space """
+        if not self.clock:
+            return
+        width, height = self.main_panel.GetClientSize()
+        clock_w, clock_h = self.clock.GetBestSize()
+        # room for the widest digits, so the clock doesn't shift every second
+        widest = "".join("8" if c.isdigit() else c for c in self.clock.GetLabel())
+        clock_w = max(clock_w, self.clock.GetTextExtent(widest)[0] + 4)
+        clock_x = max(width - clock_w - 10, 0)
+
+        # find the last tab, looking from the right
+        last_tab_end = None
+        for x in range(width - 1, 0, -5):
+            page = self.nb.HitTest(wx.Point(x, 12))[0]
+            if page != wx.NOT_FOUND:
+                if page == self.nb.GetPageCount() - 1:
+                    last_tab_end = x + 5
+                break
+        own_row = last_tab_end is None or last_tab_end + 5 > clock_x
+
+        if own_row:
+            top = clock_h + 4
+            clock_y = 2
+        else:
+            top = 0
+            tabs_h = self.nb.GetCurrentPage().GetScreenPosition().y - self.nb.GetScreenPosition().y
+            clock_y = max((tabs_h - clock_h) // 2, 2)
+        self.nb.SetSize(0, top, width, max(height - top, 1))
+        self.clock.SetSize(clock_x, clock_y, clock_w, clock_h)
+        self.clock.Raise()
+
     def TraceDebug(self, level, msg):
         if self.DEBUGLEVEL <= level:
             self.trace.Append([str(level), msg])
@@ -2680,7 +2798,8 @@ class MyApp(wx.App):
         EVT_RESULT(self, self.OnFreezeframeResult, EVT_FREEZEFRAME_RESULT_ID)
 
         # Main notebook frames
-        self.nb = wx.Notebook(self.frame, -1, style=wx.NB_TOP)
+        self.main_panel = wx.Panel(self.frame, -1)
+        self.nb = wx.Notebook(self.main_panel, -1, style=wx.NB_TOP | wx.CLIP_SIBLINGS)
 
         self.status = self.MyListCtrl(self.nb, tID, style=wx.LC_REPORT | wx.SUNKEN_BORDER)
         self.status.InsertColumn(0, "Description", width=200)
@@ -2751,6 +2870,7 @@ class MyApp(wx.App):
         self.trace.InsertColumn(1, "Message")
         self.nb.AddPage(self.trace, "Trace")
         self.TraceDebug(1, "Application started")
+        self.build_clock()
 
 
 
@@ -2855,6 +2975,13 @@ the Free Software Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  0211
 
     def OnResult(self, event):
         self.sensors.SetItem(event.data[0], event.data[1], event.data[2])
+
+    def OnResetStats(self, event):
+        if self.senprod:
+            self.senprod.stats.reset()
+        for row in range(self.sensors.GetItemCount()):
+            for col in (3, 4, 5):
+                self.sensors.SetItem(row, col, "")
 
     def OnFreezeframeResult(self, event):
         self.freezeframe.SetItem(event.data[0], event.data[1], event.data[2])
