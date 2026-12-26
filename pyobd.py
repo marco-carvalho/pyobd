@@ -2665,6 +2665,8 @@ class MyApp(wx.App):
 
     def build_clock(self):
         """ the mode and the time at the right end of the tab row """
+        self.clock_mode = wx.StaticText(self.main_panel, -1, "")
+        self.clock_mode.SetForegroundColour(wx.RED)
         self.clock = wx.StaticText(self.main_panel, -1, "")
         self.main_panel.Bind(wx.EVT_SIZE, self.OnMainPanelSize)
         self.clock_timer = wx.Timer(self)
@@ -2687,9 +2689,9 @@ class MyApp(wx.App):
                 clock = recorded_at.strftime("%Y-%m-%d %H:%M:%S")
         else:  # the current time
             clock = datetime.datetime.now().strftime("%H:%M:%S")
-        text = mode + "  " + clock
-        if text != self.clock.GetLabel():
-            self.clock.SetLabel(text)
+        if mode != self.clock_mode.GetLabel() or clock != self.clock.GetLabel():
+            self.clock_mode.SetLabel(mode)
+            self.clock.SetLabel(clock)
             self.LayoutClock()
 
     def OnMainPanelSize(self, event):
@@ -2705,7 +2707,9 @@ class MyApp(wx.App):
         # room for the widest digits, so the clock doesn't shift every second
         widest = "".join("8" if c.isdigit() else c for c in self.clock.GetLabel())
         clock_w = max(clock_w, self.clock.GetTextExtent(widest)[0] + 4)
+        mode_w = self.clock_mode.GetBestSize()[0]
         clock_x = max(width - clock_w - 10, 0)
+        mode_x = max(clock_x - mode_w - 8, 0)
 
         # find the last tab, looking from the right
         last_tab_end = None
@@ -2715,7 +2719,7 @@ class MyApp(wx.App):
                 if page == self.nb.GetPageCount() - 1:
                     last_tab_end = x + 5
                 break
-        own_row = last_tab_end is None or last_tab_end + 5 > clock_x
+        own_row = last_tab_end is None or last_tab_end + 5 > mode_x
 
         if own_row:
             top = clock_h + 4
@@ -2727,6 +2731,8 @@ class MyApp(wx.App):
         self.nb.SetSize(0, top, width, max(height - top, 1))
         self.clock.SetSize(clock_x, clock_y, clock_w, clock_h)
         self.clock.Raise()
+        self.clock_mode.SetSize(mode_x, clock_y, mode_w, clock_h)
+        self.clock_mode.Raise()
 
     def TraceDebug(self, level, msg):
         if self.DEBUGLEVEL <= level:
