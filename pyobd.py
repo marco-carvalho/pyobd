@@ -3564,6 +3564,9 @@ the Free Software Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  0211
     def Configure(self, e=None):
         id = 0
         diag = wx.Dialog(self.frame, id, title="Configure")
+        # the settings scroll if the screen is too small, so OK and Cancel are always visible
+        panel = wx.ScrolledWindow(diag, style=wx.VSCROLL | wx.HSCROLL)
+        panel.SetScrollRate(10, 10)
         sizer = wx.BoxSizer(wx.VERTICAL)
 
         ports = obd.scan_serial()
@@ -3573,7 +3576,7 @@ the Free Software Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  0211
             ports.extend(["AUTO", "MANUAL"])
 
         self.OpenLinkButton = wx.Button(
-            diag, -1,
+            panel, -1,
             "Click here to order ELM-USB interface",
             size=(260, 30)
         )
@@ -3581,7 +3584,7 @@ the Free Software Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  0211
         sizer.Add(self.OpenLinkButton)
 
         rb = wx.RadioBox(
-            diag,
+            panel,
             id,
             "Choose Serial Port / WIFI port (Wifi choose MANUAL)",
             choices=ports,
@@ -3590,7 +3593,7 @@ the Free Software Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  0211
         )
         sizer.Add(rb, 0)
 
-        manualPanel = wx.Panel(diag)
+        manualPanel = wx.Panel(panel)
         manualSizer = wx.BoxSizer(wx.HORIZONTAL)
 
         manualSizer.Add(
@@ -3608,19 +3611,39 @@ the Free Software Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  0211
 
         manualPanel.Hide()
 
+        def FitToScreen():
+            """ as big as the settings need, but never bigger than the screen """
+            display = wx.Display.GetFromWindow(self.frame)
+            screen = wx.Display(max(display, 0)).GetClientArea()
+            need = sizer.CalcMin()
+            # room for the title bar and the window borders
+            max_width = screen.width - 40
+            max_height = screen.height - 80 - buttons.CalcMin().height
+            width, height = need
+            if need.height > max_height:
+                width += wx.SystemSettings.GetMetric(wx.SYS_VSCROLL_X)
+            if width > max_width:
+                height += wx.SystemSettings.GetMetric(wx.SYS_HSCROLL_Y)
+            panel.SetMinSize((min(width, max_width), min(height, max_height)))
+            panel.FitInside()
+            outer.Fit(diag)  # not diag.Fit(): that leaves out the title bar on some desktops and hides OK and Cancel
+            # after growing, the lower edge may be off the screen
+            x, y = diag.GetPosition()
+            w, h = diag.GetSize()
+            new_x = max(screen.x, min(x, screen.x + screen.width - w))
+            new_y = max(screen.y, min(y, screen.y + screen.height - 40 - h))
+            if (new_x, new_y) != (x, y):
+                diag.Move(new_x, new_y)
+
         def UpdateManualPanel():
             show = rb.GetStringSelection() == "MANUAL"
             manualPanel.Show(show)
-            sizer.Layout()
-            diag.Fit()
+            FitToScreen()
 
         def OnRadioSelected(evt):
             UpdateManualPanel()
             evt.Skip()
 
-        rb.Bind(wx.EVT_RADIOBOX, OnRadioSelected)
-
-        UpdateManualPanel()
         rb.Bind(wx.EVT_RADIOBOX, OnRadioSelected)
 
         baudrates = [
@@ -3632,17 +3655,17 @@ the Free Software Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  0211
         ]
 
         brb = wx.RadioBox(
-            diag,
+            panel,
             id,
             "Choose Baud Rate",
             choices=baudrates,
             style=wx.RA_SPECIFY_COLS,
-            majorDimension=2
+            majorDimension=4
         )
         sizer.Add(brb, 0)
 
         fb = wx.RadioBox(
-            diag,
+            panel,
             id,
             "FAST or NORMAL:",
             choices=["FAST", "NORMAL"],
@@ -3652,7 +3675,7 @@ the Free Software Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  0211
         sizer.Add(fb, 0)
 
         ub = wx.RadioBox(
-            diag,
+            panel,
             id,
             "Units:",
             choices=["Metric", "Imperial"],
@@ -3662,13 +3685,13 @@ the Free Software Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  0211
         ub.SetSelection(UNITS.index(self.UNITS))
         sizer.Add(ub, 0)
 
-        timeoutPanel = wx.Panel(diag, -1)
+        timeoutPanel = wx.Panel(panel, -1)
         timeoutCtrl = wx.TextCtrl(timeoutPanel, -1, '', pos=(140, 0), size=(40, 25))
         timeoutStatic = wx.StaticText(timeoutPanel, -1, 'Timeout:', pos=(3, 5), size=(140, 20))
         timeoutCtrl.SetValue(str(self.SERTIMEOUT))
 
         # reconnect attempt input control
-        reconnectPanel = wx.Panel(diag, -1)
+        reconnectPanel = wx.Panel(panel, -1)
         reconnectCtrl = wx.TextCtrl(reconnectPanel, -1, '', pos=(140, 0), size=(40, 25))
         reconnectStatic = wx.StaticText(reconnectPanel, -1, 'Reconnect attempts:', pos=(3, 5), size=(140, 20))
         reconnectCtrl.SetValue(str(self.RECONNATTEMPTS))
@@ -3691,14 +3714,19 @@ the Free Software Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  0211
         sizer.Add(timeoutPanel, 0)
         sizer.Add(reconnectPanel, 0)
 
-        box = wx.BoxSizer(wx.HORIZONTAL)
-        box.Add(wx.Button(diag, wx.ID_OK), 0)
-        box.Add(wx.Button(diag, wx.ID_CANCEL), 1)
+        panel.SetSizer(sizer)
 
-        sizer.Add(box, 0)
-        diag.SetSizer(sizer)
-        diag.SetAutoLayout(True)
+        buttons = wx.BoxSizer(wx.HORIZONTAL)
+        buttons.Add(wx.Button(diag, wx.ID_OK), 0)
+        buttons.Add(wx.Button(diag, wx.ID_CANCEL), 0)
+
+        outer = wx.BoxSizer(wx.VERTICAL)
+        outer.Add(panel, 1, wx.EXPAND)
+        outer.Add(buttons, 0)
+        diag.SetSizer(outer)
         UpdateManualPanel()  # show the address if MANUAL is selected
+        diag.CentreOnParent()
+        FitToScreen()
         r = diag.ShowModal()
         if r == wx.ID_OK:
 
