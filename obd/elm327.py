@@ -576,6 +576,19 @@ class ELM327:
         messages = self.__protocol(lines)
         return messages
 
+    def send_raw(self, cmd):
+        """ Sends the command as it is and returns the unparsed answer lines """
+        if self.__status == OBDStatus.NOT_CONNECTED:
+            return []
+        return self.__send(cmd)
+
+    def engine_address(self):
+        """ The address the engine ECU answers from, or None if unknown """
+        # the map starts with the protocol's usual address; the one that really
+        # answered is added after it, so take the last
+        engines = [tx_id for tx_id, ecu in self.__protocol.ecu_map.items() if ecu == ECU.ENGINE]
+        return engines[-1] if engines else None
+
     def __send(self, cmd, delay=None, end_marker=ELM_PROMPT):
         """
             unprotected send() function

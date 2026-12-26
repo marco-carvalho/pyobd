@@ -301,6 +301,20 @@ class OBD(object):
 
         return cmd(messages)  # compute a response object
 
+    def query_raw(self, cmd):
+        """ Sends a raw command (bytes) and returns the unparsed answer lines """
+        if self.interface is None:
+            return []
+        # an empty CR would now repeat this command instead of the last query
+        self.__last_command = b""
+        return self.interface.send_raw(cmd)
+
+    def engine_address(self):
+        """ The address the engine ECU answers from, or None if unknown """
+        if self.interface is None:
+            return None
+        return self.interface.engine_address()
+
     def __build_command_string(self, cmd):
         """ assembles the appropriate command string """
         cmd_string = cmd.command
