@@ -1,5 +1,5 @@
 # ![PYOBD](/pyobd.gif) PYOBD 
-This is the remake of the program pyobd, a free and open-source program for auto diagnostics. The program was originally made by Donour Sizemore a long time ago, but it wasn't operational for the last 15 years, so I upgraded it from Python 2 to Python 3 and all the new libraries to make it work again. After that, I deleted the fixed commands and used the Python-OBD library, which supports a lot more commands and auto-detects what a cars computer supports, so it displays much more data than before. It works on all platforms - Windows, Linux and MacOS.
+This is the remake of the program pyobd, a free and open-source program for auto diagnostics. The program was originally made by Donour Sizemore a long time ago, but it wasn't operational for the last 15 years, so I upgraded it from Python 2 to Python 3 and all the new libraries to make it work again. After that, I deleted the fixed commands and used the Python-OBD library, made by Brendan Whitfield, which supports a lot more of commands and auto-detects what a cars computer supports, so it displays much more data than before. It works on all platforms - Windows, Linux and MacOS.
 
 ## Presentation on YouTube
 [![Pyobd presentation video](https://img.youtube.com/vi/iKAnw_N8HbE/0.jpg)](https://www.youtube.com/watch?v=iKAnw_N8HbE)
@@ -21,39 +21,24 @@ This is the remake of the program pyobd, a free and open-source program for auto
       - [Windows](#windows-executable)
       - [Linux](#linux-executable)
       - [MacOS](#macos-executable)
-   - [To-Do List](#to-do-list)
 
 ## Prerequisites:
-You need an ELM327 adapter, a laptop, and a car that supports OBD2 to use this program. All cars in Europe made since 2001 should support it. And in the USA, all cars made since 1996.
+You need an ELM327 adapter, a laptop(or a PC if your car is near), and a car that supports OBD2 standard, to use this program. In Europe all cars made since year 2001 should support OBD2 and in U.S.A. all cars made since 1996. USB, bluetooth and wifi adapters all should work. For stable and fast connection USB is preffered, after that comes bluetooth and after that WI-FI.
 
-**Which ELM327 adapters have been reported to work? Most if not all adapters for $10 or more should work. Now it should work with USB, bluetooth and WiFi adapters. Wifi needs to be tested.**<br/>
-This is the list of the ones I tried and worked:<br/>
-* VGate Vlinker FS USB
-* [OBDPro USB Scantool](http://www.obdpros.com/product_info.php?products_id=133)<br/>
-* [OBDLink SX USB](https://www.obdlink.com/products/obdlink-sx/)<br/>
+![ELM327](/elm327.jpg)
+
+**All ELM327 adapters should work, but branded ones are usually better.**<br/>
+This is the list of the ones are known to work:<br/>
+* VGate Vlinker FS USB (This is the one I am using and it is fast and never loses connection)
+* [OBDPro USB Scantool]<br/>
+* [OBDLink SX USB]<br/>
 * Chinese OBD2 1.5 USB<br/>
 * VGate iCar Pro BLE (Bluetooth 4.0). 
-
-
-**Please write to me which adapters you have tested working with the app, so I can include it in the list. My e-mail is at the bottom of this readme.**
-
-**NOTE: Both USB and bluetooth adapters work with this app, but under Linux I had to pair the bluetooth adapter manually via command line and then manually connect to it. It's probably because bluetooth GUI managers under Linux are buggy.**
-
-**Which adapters are good?**</br>
-* These may work, but not fully, and the ones that work (at least mostly) properly are $10 or more. There are multiple reasons why a good adapter is not the cheapest. OBDLink makes good adapters, as does VGate; their adapters also receive firmware updates, so while they are already very good, they keep improving. This is what I found out after googling and reading about it for 3 days.
-* USB Adapters
-    * I recommend USB adapters for a stable and fast connection.
-    * USB vLinker FS USB
-        * If you want a trusted, good adapter, then I think the current USB vLinker FS USB is the best and has a good price.
-* Blutetooth Adapters
-    * Bluetooth is slower and less reliable, and wireless has been reported as worse.
-    * Vgate iCAR Pro
-        * My reccomended choice of bluetooth adapter.
-* Chinese clones 
-    * If you really want to go buy a Chinese clone, I recommend one that has a **PIC18F25K80 chip and FTDI chip (for USB)**, but even then, the firmware is also a factor; 1.5 should be best (for a Chinese clone), but who knows what you will get. I.  If you want an affordable Chinese Elm327 that is branded, then go with the Konnwei KW903. It's about $15 with postage included. But iCar Pro is better.<br/>
+* Konnwei KW903
+* Chinese knockoffs ELM327 version 1.5 with PIC18F25K80 chip and FTDI chip (for USB).
 
 ## Installation
-You may need to install libnsl when using linux if it didn't come prepacked with it
+You may need to install libnsl when using Linux if it didn't come prepacked with it.
 
 ### Windows-Installation
 Download the standalone executable and install the driver for your ELM327 device. 
@@ -61,7 +46,7 @@ Download the standalone executable and install the driver for your ELM327 device
 If you have not received a driver with your adapter, then the drivers can be found [here](http://www.totalcardiagnostics.com/support/Knowledgebase/Article/View/1/0/how-to-install-elm327-usb-cable-on-windows-and-obd2-software)
 
 ### Linux-Installation
-Download the standalone executable and add your user account the privileges of accesing USB and serial ports:</br>
+Download the standalone executable and add your user account the privileges of accesing USB and serial ports(shown below):</br>
 **Note: After running these commands log out and log back in for it to take effect(or restart)**
 ```bash
 sudo usermod -a -G dialout $USER
@@ -86,14 +71,23 @@ sudo usermod -a -G tty $USER
 ```
 
 ## Usage
-For bluetooth adapters, you will need to pair the adapter once and then connect to it(for some reason on Linux I had to connect to it manually via command line).
+For bluetooth adapters, you will need to pair the adapter once and then connect to it(for some reason on Linux I had to connect to it manually via terminal).
 
 Run the executable or the script, connect the ELM327 to the computer and the car's OBD port, set the iginition on the car to on(you don't have to start the engine) and click CONNECT in the app. To connect, go to Configure, select the right port and the right baudrate and click connect. You can leave it at AUTO and connect, but it will take longer to connect and in some cases it will not connect. Manual is safest and fastest, but AUTO works in most cases.\
-**UPDATE: automatic port and baud detection should now work every time!**
 
-The data will display once you are connected, although most of the sensors display data only when the engine is running. If you connected and then turn the engine on, you have to wait a bit so that the program reconnects.
+The data will display once you are connected, although most of the sensors display data only when the engine is running. If you connected and then turn the engine on, you have to wait a bit so that the program reconnects(on some cars).
 
 The program was made with ease of use in mind. With it you can view TESTS data, SENSORS data, FREEZE FRAME data, display and clear the TROUBLE CODES and view live GRAPHS. You can also record all sensors to a file and replay them later without a car (see RECORD AND REPLAY below).
+
+## UNITS:
+Choose **Metric** (the default) or **Imperial** in **Configure**. It applies to the Sensors, Freeze frame and Graph tabs, live and in a replay: km/h or mph, km or miles, °C or °F, kPa or psi, Pa or inches of water, g/s or lb/min, l/h or US gal/h. Disconnect first to change it. Recordings do not depend on this setting, so the same file can be replayed in either.
+
+## RECORD AND REPLAY:
+**OBD-II > Record...** asks where to save the recording (a `.prec` file; the ending is added if you leave it out), connects with your Configure settings and reads every sensor the car answers, over and over, into that file (DTCs, freeze frame and VIN are read once at the start). The Sensors tab shows what is being recorded. Choose **Disconnect** to finish the file.
+
+**OBD-II > Replay...** lets you pick a `.prec` recording and plays it back as if a car were connected: Status, Tests, Sensors, Trouble codes, Freeze frame and all Graph tabs work, but only with the sensors in the file. Frames play at the recorded speed (never faster than 10 per second). After the last frame the replay stops and disconnects; choose **Disconnect** to stop earlier. Clear DTC is disabled.
+
+A recording cut short (crash, power loss) can still be replayed. Recordings store the raw ECU answers, so they decode exactly like live data.
 
 **NOTE: The program only displays the engine data, not airbags, ABS and body control systems. Even if your adapter supports that, you will need a more specialized program for that.**
  
@@ -270,16 +264,3 @@ pip3 install -r requirements.txt
 pip3 install pyinstaller
 python3 -m PyInstaller --onefile -w -i pyobd.ico --add-data "pyobd.ico:." pyobd.py
 ```
-
-## UNITS:
-Choose **Metric** (the default) or **Imperial** in **Configure**. It applies to the Sensors, Freeze frame and Graph tabs, live and in a replay: km/h or mph, km or miles, °C or °F, kPa or psi, Pa or inches of water, g/s or lb/min, l/h or US gal/h. Disconnect first to change it. Recordings do not depend on this setting, so the same file can be replayed in either.
-
-## RECORD AND REPLAY:
-**OBD-II > Record...** asks where to save the recording (a `.prec` file; the ending is added if you leave it out), connects with your Configure settings and reads every sensor the car answers, over and over, into that file (DTCs, freeze frame and VIN are read once at the start). The Sensors tab shows what is being recorded. Choose **Disconnect** to finish the file.
-
-**OBD-II > Replay...** lets you pick a `.prec` recording and plays it back as if a car were connected: Status, Tests, Sensors, Trouble codes, Freeze frame and all Graph tabs work, but only with the sensors in the file. Frames play at the recorded speed (never faster than 10 per second). After the last frame the replay stops and disconnects; choose **Disconnect** to stop earlier. Clear DTC is disabled.
-
-A recording cut short (crash, power loss) can still be replayed. Recordings store the raw ECU answers, so they decode exactly like live data.
-
-## TO-DO LIST:
-![ELM327](/elm327.jpg)
