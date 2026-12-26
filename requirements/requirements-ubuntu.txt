@@ -1,4 +1,4 @@
-wxpython>=4.2.2,<4.3
+wxpython>=4.4.0,<4.5
 pyserial==3.5
 tornado==3.2.1
 pint==0.20.1
